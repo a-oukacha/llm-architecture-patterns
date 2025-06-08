@@ -5,16 +5,81 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LLM-Backed Architectures &amp; Agentic Patterns</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@4/lib/themes/dark.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+    :root {
+      --theme-color: #7aa2f7;
+      --sidebar-width: 320px;
+      --base-font-size: 16px;
+    }
+    body { background: #0b0e14; color: #c0caf5; font-family: 'Inter', system-ui, sans-serif; line-height: 1.7; }
+    .sidebar {
+      background: #0a0c12;
+      border-right: 1px solid #7aa2f722;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78em;
+    }
+    .sidebar-nav a { color: #7aa2f7; }
+    .sidebar-nav a:hover { color: #bb9af7; text-shadow: 0 0 8px #bb9af7; }
+    .sidebar-nav li.active > a { color: #bb9af7; text-shadow: 0 0 10px #bb9af7; border-right: 2px solid #bb9af7; }
+    .app-name a { color: #7aa2f7; text-shadow: 0 0 12px #7aa2f7; font-family: 'Space Grotesk', sans-serif; letter-spacing: 0.04em; }
+    .sidebar-nav p strong { color: #7dcfff; text-shadow: 0 0 6px #7dcfff88; font-size: 0.85em; letter-spacing: 0.08em; }
+    .markdown-section { background: #0b0e14; color: #c0caf5; font-family: 'Inter', system-ui, sans-serif; font-size: 1rem; line-height: 1.75; max-width: 900px; }
+    .markdown-section h1 { font-family: 'Space Grotesk', sans-serif; color: #7aa2f7; text-shadow: 0 0 14px #7aa2f766; font-weight: 700; }
+    .markdown-section h2 { font-family: 'Space Grotesk', sans-serif; color: #bb9af7; text-shadow: 0 0 10px #bb9af755; font-weight: 600; }
+    .markdown-section h3 { font-family: 'Space Grotesk', sans-serif; color: #7dcfff; text-shadow: 0 0 8px #7dcfff44; font-weight: 600; }
+    .markdown-section h4 { font-family: 'Space Grotesk', sans-serif; color: #e0af68; }
+    .markdown-section a { color: #7dcfff; text-shadow: 0 0 4px #7dcfff33; }
+    .markdown-section a:hover { color: #9ece6a; text-shadow: 0 0 8px #9ece6a; }
+    .markdown-section code { font-family: 'JetBrains Mono', monospace; font-size: 0.88em; background: #11151f; color: #7dcfff; border: 1px solid #7aa2f722; border-radius: 3px; padding: 2px 6px; }
+    .markdown-section pre { background: #0d111a; border: 1px solid #7aa2f722; border-radius: 6px; box-shadow: 0 0 16px #7aa2f711; }
+    .markdown-section pre code { font-family: 'JetBrains Mono', monospace; color: #c0caf5; background: transparent; border: none; padding: 0; }
+    .markdown-section blockquote { border-left: 3px solid #bb9af7; background: #12101d; color: #cbbdf0; border-radius: 0 4px 4px 0; }
+    .markdown-section table th { background: #0d111a; color: #7aa2f7; border-color: #7aa2f722; font-family: 'Space Grotesk', sans-serif; font-weight: 600; }
+    .markdown-section table td { border-color: #7aa2f715; }
+    .markdown-section table tr:nth-child(2n) { background: #0d111a; }
+    .markdown-section hr { border-color: #7aa2f722; box-shadow: 0 0 4px #7aa2f733; }
+    .markdown-section strong { color: #e0af68; }
+    .markdown-section em { color: #9aa5ce; }
+    .search input { background: #0d0d12; color: #7aa2f7; border: 1px solid #7aa2f744; caret-color: #7aa2f7; font-family: 'Inter', sans-serif; }
+    .search input::placeholder { color: #565f89aa; }
+    .content { border-left: none; }
+  </style>
 </head>
 <body>
   <div id="app"></div>
   <script>
     window.$docsify = {
       name: 'LLM Architecture Patterns',
+      nameLink: '/',
+      repo: '',
       loadSidebar: true,
       subMaxLevel: 2,
+      auto2top: true,
+      search: {
+        placeholder: 'Search the catalog…',
+        noData: 'No results',
+        depth: 3,
+      },
+      pagination: {
+        previousText: '← Previous',
+        nextText: 'Next →',
+        crossChapter: true,
+      },
+      copyCode: {
+        buttonText: 'Copy',
+        errorText: 'Error',
+        successText: 'Copied!',
+      },
     }
   </script>
   <script src="https://cdn.jsdelivr.net/npm/docsify@4/lib/docsify.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docsify@4/lib/plugins/search.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docsify-copy-code@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docsify-pagination/dist/docsify-pagination.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-python.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-yaml.min.js"></script>
 </body>
 </html>
