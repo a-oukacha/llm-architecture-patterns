@@ -41,3 +41,67 @@ breakers, verification, and graceful degradation.* The LLM is a dependency. Trea
 And every pattern must answer one question or it doesn't ship: **when do you NOT use it?**
 
 ---
+
+## The forces (the vocabulary)
+
+Patterns resolve *forces* - competing pressures with no free win. The recurring ones in this catalog:
+
+| Force | The tension |
+|---|---|
+| **Latency <-> Quality** | more reasoning/retrieval/verification = better answers, slower responses |
+| **Autonomy <-> Control** | more agent freedom = more capability, less predictability and auditability |
+| **Cost <-> Capability** | bigger models / more calls / more agents = more ability, more spend |
+| **Determinism <-> Flexibility** | workflows are predictable; agents handle the unspecified |
+| **Recall <-> Precision** | retrieve/act more = miss less, hallucinate/over-act more |
+| **Coupling <-> Cohesion** | one big agent is simple but tangled; many small ones are clean but chatty |
+| **Trust <-> Power** | the more a tool can do, the more a prompt injection can do through it |
+
+Naming the force is half the design. "Should this be an agent or a workflow?" is really
+"how much of the Determinism <-> Flexibility tension does this task actually have?"
+
+---
+
+## The pattern map
+
+```
+                          ┌─────────────────────────────────────────────┐
+   DECISION FRAME  (A) ──▶ │ 01 capability spectrum: prompt→RAG→tool→agent│
+                          └───────────────┬─────────────────────────────┘
+            ┌──────────────────────────────┼──────────────────────────────┐
+   02 context engineering        03 structured generation        04 retrieval / GraphRAG
+            └──────────────────────────────┼──────────────────────────────┘
+                                            ▼
+   AGENTIC  (B)   05 control loops ─▶ 06 multi-agent ─▶ 07 MCP/tools ─▶ 08 memory ─▶ 09 human-in-loop
+                                            │
+                                            ▼
+   SYSTEMS  (C)   10 event-driven/sagas ─ 11 durable execution ─ 12 routing/gateway ─ 13 sandboxing
+                                            │
+                                            ▼
+   PRODUCTION (D) 14 reliability ───────── 15 evaluation & guardrails ───────── 16 reference architectures
+```
+
+Read A->D in order the first time. After that it's a reference - jump by force or by pattern. Each
+chapter cross-links the others it depends on, and links back to **kube-vLLM** where the architecture
+meets the serving substrate (routing, cost, deployment).
+
+---
+
+## Version reality (what "current" means, 2026)
+
+Patterns are evergreen; the APIs that implement them move monthly. Where a chapter shows concrete
+code it targets:
+
+| Thing | Target | Note |
+|---|---|---|
+| Model APIs | OpenAI-compatible + Claude Messages API | tool-use, structured outputs, MCP connector |
+| MCP | spec rev 2025-11-25 | tools / resources / prompts over JSON-RPC |
+| Agent frameworks | LangGraph 1.x, Claude Agent SDK, framework-agnostic | graphs, durable execution, checkpoints |
+| Durable execution | Temporal / Kestra-style | replayable workflows |
+| Eval | RAGAS-style metrics, OWASP LLM Top 10 (current) | faithfulness, context precision/recall |
+
+**Senior DevOps tip:** pin the framework, not the pattern. The supervisor-worker topology
+(ch. 06) is the same idea in LangGraph, the Claude multi-agent coordinator, or hand-rolled - only
+the binding changes. Write your *architecture* docs in patterns; write your *code* against one pinned
+framework version and upgrade it deliberately.
+
+->Start: **[01 - The Capability Spectrum](01-capability-spectrum.md)**.
