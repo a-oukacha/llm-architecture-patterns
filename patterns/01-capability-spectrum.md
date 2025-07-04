@@ -130,3 +130,65 @@ human or a deterministic rule*, not *make the final decision*. Autonomy is fine 
 it's dangerous for the irreversible action. Keep the high-stakes decision on a tier you can audit.
 
 ---
+
+## Tiered tips
+
+**Senior Dev tip:** before reaching for an agent loop, try a **single call with structured
+output and the right context** (ch. 02, 03). Modern models do astonishingly well at "here is the
+data, here is the schema, fill it in" - that's a Tier 1 solution to what looks like a Tier 4
+problem. The agent loop is often you compensating for a context-engineering failure.
+
+**Senior DevOps tip:** instrument *which tier* each request actually used and *how many model
+calls* it took. A request you designed as a 3-step workflow that's averaging 14 model calls is
+secretly an agent - and your cost and latency dashboards will show it before your architecture docs
+do. Tier drift is a real production phenomenon.
+
+**Architect tip:** write the tier choice down, per capability, with the reason. "Document
+classification: Tier 1, because the steps are fixed and we need auditability." This one-line
+discipline prevents the slow slide where every feature becomes an agent because agents are exciting.
+
+---
+
+## Senior reflexes
+
+- **First question on any "let's use an LLM here":** "can this be a single call with good context?"
+  Start at Tier 1 and move right only when forced. The default is *too low*, not too high.
+- **Smell: an agent for a high-volume, repetitive task.** Repetitive = enumerable = workflow.
+  High-volume agents are a cost incident waiting to happen.
+- **Reflex when a workflow keeps growing branches:** if the decision tree is exploding, *that's* the
+  signal a sub-step is genuinely Tier 4 - extract that branch into a bounded agent rather than
+  encoding infinite `if`s.
+- **Reflex on "the agent is unreliable":** ask what tier the task *needed*. Half the time the fix is
+  dropping a tier, not better prompting.
+
+---
+
+## Anti-patterns & smells
+
+- **Agent-washing.** Wrapping a fixed pipeline in an agent loop for the résumé/demo. Costs more,
+  audits worse, capability identical. The tell: you can draw the agent's "decisions" as a flowchart
+  with no loops - that's a workflow.
+- **The God-agent.** One agent with 30 tools meant to do everything. It picks wrong tools,
+  burns context, and is impossible to debug. Decompose (ch. 06) or demote to workflow.
+- **Tier-4 for the final decision in a regulated flow.** Letting an open-ended agent issue the
+  irreversible action (approve the loan, flag the account) with no deterministic gate. Auditors
+  will ask "why did it decide this," and "the agent reasoned its way there" is not an answer.
+- **Skipping the gate.** Building the agent without honestly checking the four criteria. If the
+  cost of error isn't bounded, you don't have an agent - you have an incident generator.
+
+---
+
+## Enterprise-pattern mapping
+
+This *is* the **strategy / orchestration vs choreography** decision from distributed systems, one
+layer up. A workflow is **orchestration** - a central coordinator (your code) drives the steps. An
+agent is **choreography pushed to an extreme** - the participant (the model) decides what happens
+next from local observation. The classic trade-offs carry over exactly: orchestration is auditable
+and centrally controllable but rigid; choreography is flexible but emergent and hard to reason
+about. What's *new* under LLMs is that the "participant making decisions" is non-deterministic, so
+the choreography case (agents) inherits an additional reliability tax that classic event
+choreography doesn't have - which is why the bar for going Tier 4 is higher than your instincts
+from microservices suggest.
+
+->Next: **[02 - Context Engineering](02-context-engineering.md)** - the discipline that lets you
+solve more problems at lower tiers.
