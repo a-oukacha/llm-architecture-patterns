@@ -120,3 +120,64 @@ Pure vector RAG retrieves passages that *sound* relevant; graph retrieval retrie
 *are connected*. The context you assemble is only as good as the retrieval that fed it.
 
 ---
+
+## Tiered tips
+
+**Senior Dev tip:** order matters. Put the **stable** content first (system prompt, tools) and
+the **volatile** content last (the current question). This isn't just tidiness - it's what makes
+prompt caching work (the prefix must be byte-stable) and it puts the most relevant content where the
+model attends best (the end). A timestamp in the system prompt silently destroys both.
+
+**Senior DevOps tip:** monitor **cache hit rate** as a first-class metric. If your repeated-
+prefix requests aren't hitting cache, a silent invalidator is at work - a `now()`, a per-request
+UUID, unsorted JSON keys, or a tool list that varies per user. A near-zero cache-read rate on a
+chatbot is a cost bug, not a model bug. (See kube-vLLM doc 09 for the serving-side mirror of this.)
+
+**Architect tip:** design the eviction policy *before* you hit the limit, not during the
+incident. Decide up front: what gets summarized, what gets dropped, what gets offloaded to memory,
+and what must *never* be evicted (the system prompt, the task definition, safety constraints). An
+agent that compacts away its own guardrails mid-run is a security failure, not a capacity one.
+
+---
+
+## Senior reflexes
+
+- **First check on bad answers:** is the right information even *in* the context? Half of
+  "the model is dumb" is "the model never saw the relevant fact." Log the assembled context and read
+  what the model actually got before blaming the model.
+- **Smell: context that grows unboundedly per turn.** An agent that appends every tool result
+  verbatim forever will hit the wall and then either error or silently compact away something
+  load-bearing. If there's no eviction policy, there's a latent outage.
+- **Reflex on rising latency in a chat product:** check input token growth. Latency scales with
+  context; a conversation that started snappy and got sluggish is usually a context-management gap,
+  not a model regression.
+- **Reflex: "lost in the middle."** If the model ignores a fact you provided, check *where* in the
+  context it sat. Mid-context facts get attended worst - move the critical ones to the end.
+
+---
+
+## Anti-patterns & smells
+
+- **The kitchen sink.** Retrieving top-50 "to be safe." More irrelevant context = worse answers
+  and higher cost. Tune k down until quality drops, then back off one.
+- **Cache-hostile prompts.** `now()`, request IDs, or per-user data baked into the stable prefix.
+  Every request is a cache miss and you're paying full price on content that never changed.
+- **Summarize-the-summary drift.** Naïve compaction that re-summarizes its own summaries loses
+  the thread over long runs - facts mutate, details vanish. Compact *original* turns against a
+  schema, not summaries of summaries.
+- **Evicting the guardrails.** Compaction that treats the safety/constraint section as
+  evictable history. Pin non-negotiable context outside the eviction policy.
+
+---
+
+## Enterprise-pattern mapping
+
+Context engineering is **caching + memory-hierarchy management** from systems design, applied to a
+prompt. The window is L1, the vector/graph store is main memory, object storage is disk; retrieval
+is the cache-fill, compaction is LRU eviction with lossy compression, prompt caching is, literally,
+a cache. What's *new* under LLMs: the "cache" has a *quality* effect, not just a *speed* effect -
+loading the wrong lines doesn't merely slow you down, it makes the output *wrong* (lost-in-the-
+middle, distraction). A CPU with a bad cache is slow; an LLM with a bad context is confidently
+incorrect. That raises curation from a performance concern to a correctness concern.
+
+->Next: **[03 - Structured Generation](03-structured-generation.md)**.
