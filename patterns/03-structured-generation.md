@@ -131,3 +131,61 @@ later. And validate against your **ontology** (SHACL/OWL, ch. 04) as the semanti
 ontology *is* your anti-corruption layer, formalized.
 
 ---
+
+## Tiered tips
+
+**Senior Dev tip:** write tool descriptions that say *when* to call the tool, not just what it
+does - "Call this when the input is an invoice" measurably improves whether the model reaches for it
+correctly. The `description` and the property descriptions are prompt real estate; treat them as
+carefully as the system prompt.
+
+**Senior DevOps tip:** track schema-validation failure rate as an SLI. A rising rate is an early
+warning of model drift, an upstream input change, or a schema that no longer matches reality -
+*before* it shows up as bad data downstream. And cap the repair loop: bounded retries, then route to
+human or dead-letter, or a runaway document can spin forever trying to satisfy an impossible schema.
+
+**Architect tip:** version your schemas like API contracts, because that's what they are. When
+the extraction schema changes, both the prompt and every downstream consumer are affected. A
+breaking schema change is a breaking API change - roll it with the same care (ch. 14, 15).
+
+---
+
+## Senior reflexes
+
+- **First move for any "get data out of text" task:** define the schema first, then the prompt. The
+  schema clarifies what you actually need and often collapses the problem to one strict call.
+- **Smell: regexing model output.** If you're string-matching a model's reply to extract a value,
+  you skipped structured output. Stop and add a schema - the regex will break the first time the
+  model phrases it differently.
+- **Reflex on "the JSON sometimes fails to parse":** you're on prompt-and-parse; move to strict
+  structured output. Parse failures are a *solved problem* - don't build retry scaffolding around an
+  avoidable one.
+- **Reflex: syntactically valid but wrong.** When bad data lands despite a passing schema, the gap
+  is your missing semantic validator. The schema checked shape; nothing checked meaning.
+
+---
+
+## Anti-patterns & smells
+
+- **Trusting shape for meaning.** Accepting a schema-valid object straight into the domain. Shape
+  != correctness; an ownership percentage of 200 passes JSON Schema fine.
+- **Over-nesting the schema.** Deeply nested/recursive schemas confuse the model and hit engine
+  limits. Flatten; extract in stages if needed.
+- **Schema and prompt drifting apart.** Hand-maintaining the schema in the prompt text *and* in
+  code separately. Derive both from one source (Pydantic/Zod -> JSON Schema) or they will diverge.
+- **No ceiling on the repair loop.** Re-asking forever on validation failure. Bound it; escalate.
+
+---
+
+## Enterprise-pattern mapping
+
+This is the **Anti-Corruption Layer** (DDD) and **schema-on-read validation**, exactly. The model is
+an external bounded context speaking its own language (natural language); the structured-output
+schema plus your domain validator is the ACL that translates and *guards* the boundary so the model's
+representation can't corrupt your domain model. The classic rule - "never let an external system's
+model leak into yours unvalidated" - applies verbatim, with the model as the external system. What's
+*new*: the external system is non-deterministic, so the ACL must also handle *plausible-but-wrong*
+inputs, not just *malformed* ones - semantic validation matters more here than at a typical service
+boundary, where the upstream at least fails predictably.
+
+->Next: **[04 - Retrieval & GraphRAG](04-retrieval-graphrag.md)**.
