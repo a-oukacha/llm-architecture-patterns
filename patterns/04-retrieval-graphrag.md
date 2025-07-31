@@ -1,0 +1,109 @@
+# 04 - Retrieval & GraphRAG
+
+> **The force:** Recall <-> Precision, over a corpus too big for any context window. Retrieval is how
+> an LLM answers from *your* data instead of its training. This chapter is the spectrum from naïve
+> RAG to **GraphRAG** and ontology-grounded retrieval - the architect's differentiator when the
+> questions are about *connected entities*, not isolated passages.
+
+## The pattern / the force
+
+The model doesn't know your private corpus. **Retrieval-Augmented Generation (RAG)** fetches the
+relevant slice of your data and puts it in context (ch. 02) so the model answers from grounded
+facts. The whole game is *retrieving the right slice* - too little and you miss the answer (low
+recall), too much or too noisy and you bury it (low precision, lost-in-the-middle).
+
+The retrieval spectrum, increasingly structured:
+
+```
+Naïve RAG ──▶ Advanced RAG ──▶ GraphRAG ──▶ Ontology-grounded GraphRAG ──▶ Agentic retrieval
+(top-k       (rerank, hybrid,  (retrieve   (retrieve over a typed,         (model decides
+ vector       query rewrite,    over a       SHACL-validated graph;          what & how to
+ similarity)  chunking craft)   knowledge    reasoning respects the          retrieve, ch.05)
+                                graph)        ontology)
+```
+
+**Architect tip:** the choice of retrieval *paradigm* is an architecture decision, not a tuning
+knob. Vector RAG answers "what passages are *similar* to this query." GraphRAG answers "what is
+*connected* to this entity." Your domain dictates which question matters - and for entity-centric,
+relationship-heavy domains (fraud rings, ownership structures, supply chains), connection beats
+similarity by a wide margin. Pick the paradigm before you pick the vector DB.
+
+---
+
+## System design
+
+**Naïve / advanced vector RAG:**
+```
+ingest:  docs ─▶ chunk ─▶ embed ─▶ vector store
+query:   q ─▶ embed ─▶ top-k similarity ─▶ [rerank] ─▶ context ─▶ [LLM] ─▶ answer
+                                              ▲
+                         hybrid: + BM25 keyword search, fused (RRF)
+```
+
+**GraphRAG:**
+```
+ingest:  docs ─▶ entity+relation extraction (ch.03) ─▶ knowledge graph (Neo4j / RDF)
+                                                           │  + community detection / summaries
+query:   q ─▶ identify entities ─▶ graph traversal (k-hop neighborhood, paths)
+                                  └─▶ + vector search on node/edge text
+                                  ─▶ assemble subgraph + passages ─▶ [LLM] ─▶ answer
+```
+
+The decision matrix:
+
+| Question shape | Retrieval | Example |
+|---|---|---|
+| "What does the doc say about X?" | vector RAG | policy lookup, FAQ |
+| "Summarize across many docs" | advanced RAG + rerank | report synthesis |
+| "How is A connected to B?" | **GraphRAG** | ownership path, fraud link |
+| "Everything related to this entity" | **GraphRAG** (k-hop) | due-diligence dossier |
+| "Global question over the whole corpus" | GraphRAG community summaries | "what are the main themes" |
+| "Does this conform to our rules?" | **ontology + SHACL** | compliance validation |
+| Open-ended, multi-step lookup | agentic retrieval (ch. 05) | investigation |
+
+| Approach | Strength | Weakness |
+|---|---|---|
+| Vector RAG | simple, fast, great for "similar passage" | blind to relationships; multi-hop fails |
+| Hybrid (vector+BM25) | catches exact terms vector misses | still passage-level, no structure |
+| GraphRAG | multi-hop, relationship reasoning, global questions | ingestion is expensive; graph must be built/maintained |
+| Ontology-grounded | semantic validity, reasoning, explainability | needs ontology engineering (OWL/SHACL) |
+
+---
+
+## Architectural discussion: vector RAG vs GraphRAG
+
+The defining retrieval debate, and your home turf.
+
+**The case for vector RAG.** It's simple and it works for most Q&A. Chunk, embed, retrieve top-k.
+No extraction pipeline, no graph to build and maintain, no ontology to engineer. For "answer
+questions about these documents," it's the right default and the cheaper architecture by far.
+
+**The case for GraphRAG.** Vector RAG fundamentally cannot do **multi-hop** reasoning: "is this
+applicant connected to a sanctioned entity through any chain of ownership?" is invisible to
+similarity search - the connecting documents don't *resemble* the query, they *link* to it. GraphRAG
+traverses the relationships explicitly. It also answers **global** questions ("what are the dominant
+risk themes across 10,000 documents") that no top-k can, via community summaries. And it's
+**explainable** - you can show the path, which similarity scores can't.
+
+**The synthesis - what mature systems do:** **hybrid.** Use the graph for *structure and traversal*
+(find the connected neighborhood, the paths, the communities) and vectors for *fuzzy matching within
+that structure* (which passages on these nodes are relevant). GraphRAG isn't "instead of" vectors -
+the best systems embed node and edge text *and* traverse the graph, fusing both. The graph narrows
+to the right neighborhood; vectors rank within it.
+
+| | Vector RAG | GraphRAG |
+|---|---|---|
+| Reasoning | single-hop similarity | multi-hop traversal |
+| Global questions | no | yes (community summaries) |
+| Explainability | similarity scores | the actual path |
+| Ingestion cost | low (chunk+embed) | high (extract+build graph) |
+| Maintenance | re-embed on change | re-extract, reconcile graph |
+| Best default | general Q&A | entity/relationship domains |
+
+**Architect tip:** GraphRAG's cost is *ingestion and maintenance*, not query. You're trading a
+cheap pipeline for an expensive, accurate one. Justify it on the *questions*: if your users ask
+relationship and "how are these connected" questions, the graph pays for itself; if they ask
+isolated lookups, it's over-engineering. Don't build a knowledge graph because it's impressive -
+build it because your domain is a graph.
+
+---
