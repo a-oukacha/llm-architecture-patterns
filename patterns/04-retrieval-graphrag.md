@@ -107,3 +107,62 @@ isolated lookups, it's over-engineering. Don't build a knowledge graph because i
 build it because your domain is a graph.
 
 ---
+
+## Real-world use case: GraphRAG for a due-diligence platform
+
+This is the canonical case where GraphRAG is *correct*, not just nice. The question "does this
+subject have sanctions exposure?" is a graph question:
+
+```
+subject (Person) ──DIRECTOR_OF──▶ Company A ──OWNS 60%──▶ Company B ──SUBSIDIARY──▶ Entity C
+                                                                                       │
+                                                                              SANCTIONED ◀── watchlist
+```
+Vector RAG over the filings would retrieve passages *about the subject* and miss Entity C entirely -
+the sanctioned entity is four hops away and its documents don't mention the subject's name. GraphRAG
+traverses `DIRECTOR_OF -> OWNS -> SUBSIDIARY` and surfaces the exposure, *with the path as evidence*.
+
+The full stack:
+```
+ingest:   filings/news ─▶ entity+relation extraction (ch.03, strict schema)
+                       ─▶ SHACL validation against the compliance ontology   ← only valid triples
+                       ─▶ Neo4j (LPG) + RDF/OWL semantic layer
+query:    "sanctions exposure?" ─▶ resolve subject node
+                                ─▶ k-hop traversal + path-finding to watchlist nodes
+                                ─▶ vector search for adverse-media passages on those nodes
+                                ─▶ assemble subgraph + passages ─▶ [LLM] ─▶ answer WITH the path
+output:   risk finding + the ownership path as auditable evidence
+```
+
+**Senior Dev tip:** the **ontology is your retrieval contract and your anti-corruption layer**
+(ch. 03). SHACL shapes validate that extracted triples conform (`OWNS` requires a percentage, a
+`Person` can't `SUBSIDIARY` another `Person`), and OWL reasoning can *infer* edges (`OWNS >50% =>
+CONTROLS`) so the model retrieves implied relationships, not just stated ones. That inferential
+retrieval - answering questions about facts no single document states - is something pure vector RAG
+structurally cannot do. It's the differentiator.
+
+**Architect tip:** in a regulated context, GraphRAG's **explainability** is a compliance feature,
+not a nicety. "The model said so" fails an audit; "here is the ownership path from subject to
+sanctioned entity, each edge sourced to a filing" passes. The graph makes the *reasoning* auditable,
+not just the *answer*. Design retrieval to emit the evidence path as a first-class output.
+
+---
+
+## Tiered tips
+
+**Senior Dev tip:** chunking is where most vector RAG quality is won or lost - chunk on
+semantic boundaries (sections, not fixed token counts), keep enough overlap to preserve context, and
+attach metadata (source, date, entity) for filtered retrieval. A reranker on top of retrieval is the
+single highest-ROI quality add: retrieve top-50 cheaply, rerank to top-5 precisely.
+
+**Senior DevOps tip:** treat the index as a deployable artifact with a freshness SLO. Stale
+embeddings/graph = wrong answers from a "working" system - the nastiest kind of failure because
+nothing errors. Track ingestion lag, re-embed/re-extract on source change, and version the index so
+you can roll back a bad ingestion. (Serving-side model/index versioning mirrors kube-vLLM doc 11.)
+
+**Architect tip:** the graph and the vector store are *two views of the same corpus* - keep them
+reconciled. An entity that exists in the graph but whose passages aren't embedded (or vice versa) is
+a silent retrieval hole. Make ingestion populate both atomically, or you'll get answers that traverse
+to a node and then have nothing to say about it.
+
+---
