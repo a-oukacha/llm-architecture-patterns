@@ -166,3 +166,48 @@ a silent retrieval hole. Make ingestion populate both atomically, or you'll get 
 to a node and then have nothing to say about it.
 
 ---
+
+## Senior reflexes
+
+- **First check on "the RAG gives wrong/empty answers":** did retrieval surface the right chunks at
+  all? Log the retrieved set. Most "hallucination" is actually *retrieval miss* - the model made
+  something up because the fact wasn't retrieved. Fix retrieval before touching the prompt.
+- **Smell: multi-hop question on a vector-only RAG.** "How is X connected to Y" on pure similarity
+  search will quietly return plausible-but-wrong passages. The question shape doesn't match the
+  retrieval paradigm - that's an architecture mismatch, not a tuning problem.
+- **Reflex on entity-centric domains:** if users ask about *relationships*, reach for the graph. The
+  tell is questions with "through," "via," "connected to," "owned by," "related" - all traversal.
+- **Reflex: retrieval looks right but answers are stale.** Check index freshness, not the model. A
+  perfectly-retrieving RAG over a month-old index confidently serves month-old facts.
+
+---
+
+## Anti-patterns & smells
+
+- **Vector RAG for a graph problem.** Forcing multi-hop, relationship questions through similarity
+  search. It returns confident, wrong, passage-level answers and no one notices until an audit.
+- **Graph for a lookup problem.** Building a knowledge graph for simple FAQ-style Q&A. Months of
+  ingestion engineering to answer questions top-k vector would have nailed.
+- **Ungrounded extraction into the graph.** Populating the graph from model output with no SHACL/
+  ontology validation (ch. 03). Garbage triples corrupt every downstream traversal silently.
+- **No reranking.** Dumping raw top-k into context. Retrieval recall != context precision - without
+  a rerank you feed the model noise and pay for it in both quality and tokens.
+- **Treating retrieval as static.** Building it once and never measuring index freshness or
+  retrieval quality. A RAG system degrades silently as the corpus and the questions drift.
+
+---
+
+## Enterprise-pattern mapping
+
+Vector RAG is **search/CQRS read-model** thinking - a denormalized, query-optimized projection
+(embeddings) of your source data, rebuilt for fast reads. GraphRAG adds the **graph database +
+inference** tradition (knowledge representation, RDF/OWL, the semantic web) - relationships as
+first-class, queryable, *inferable* facts. The new-under-LLMs twist: retrieval quality now directly
+determines *output correctness*, not just result relevance. A bad search ranking gives a user worse
+links to choose from; bad RAG retrieval gives an LLM bad *facts* that it states *confidently as
+truth*. The read model isn't feeding a human who can judge relevance - it's feeding a generator that
+will fabricate around whatever you retrieve. That raises the stakes on retrieval precision from "UX"
+to "correctness," which is why ontology grounding and explainable paths matter so much more here than
+in classic search.
+
+->Next: **[05 - Single-Agent Control Loops](05-agent-control-loops.md)** - Part B begins.
