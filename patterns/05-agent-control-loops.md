@@ -128,3 +128,66 @@ behind a human gate or a deterministic rule. An investigation agent should produ
 "the agent did something irreversible and wrong" failure class.
 
 ---
+
+## Tiered tips
+
+**Senior Dev tip:** give the agent a way to *signal completion* explicitly (a `done` tool or a
+stop condition the model controls) rather than inferring it from text. Inferring "is it finished?"
+from prose is fragile; a structured stop signal is reliable. Also: stream intermediate steps so a
+long loop shows progress (ch. 09) - a silent 90-second agent reads as broken.
+
+**Senior DevOps tip:** the three budgets (steps, tokens, wall-clock) are your circuit breakers
+(ch. 14) - emit them as metrics and alert on agents that consistently hit the ceiling. An agent
+routinely maxing out its step budget isn't "thorough," it's *failing to converge* - that's a design
+bug surfacing as a cost line. Log the full trajectory (every thought, tool call, result) or you
+can't debug non-deterministic failures.
+
+**Architect tip:** decide the **verification strategy** when you design the loop, not after.
+"How will we know the agent's output is right?" has answers - a separate verifier pass, a
+deterministic check, a human gate - and the answer shapes the architecture. An agent whose output
+nothing checks is an agent you're trusting blindly (ch. 15).
+
+---
+
+## Senior reflexes
+
+- **First thing I add to any agent loop:** a hard step budget and a token budget, before anything
+  else. An unbounded loop is an unbounded bill and an unbounded outage. The budget is step zero.
+- **Smell: an agent that "sometimes loops forever."** It has no convergence signal or no budget -
+  both are harness bugs, not model bugs. The model wandering is *expected*; the harness letting it
+  wander is the defect.
+- **Reflex on a wrong agent output:** read the *trajectory*, not just the answer. The decision that
+  went wrong is visible in the thought->action->observation log. Non-deterministic failures are only
+  debuggable if you logged the path.
+- **Reflex when tempted by tree-of-thought / reflection:** price it first. Multiplying cost by the
+  branching factor needs to buy a quality gain you've *measured* (ch. 15), not assumed.
+
+---
+
+## Anti-patterns & smells
+
+- **The unbounded loop.** No step/token/time cap. One malformed task spins until it exhausts the
+  budget or the context window. The single most common agent outage.
+- **Trusting the loop's output.** No verifier, no human gate - the agent's final answer flows
+  straight into a decision. Plausible-but-wrong output ships (ch. 15).
+- **Mutating tools in an investigation agent.** Giving a reasoning/exploration agent the power to
+  take irreversible actions. Read to reason; gate to act.
+- **Reflection theater.** Adding a critic pass that always says "looks good" - doubling cost for
+  no gain. A critic must be able to *fail* the output and trigger revision, or it's decoration.
+- **Inferring "done" from prose.** Parsing "I think that completes the task" to end the loop.
+  Brittle; use an explicit completion signal.
+
+---
+
+## Enterprise-pattern mapping
+
+The agent loop is the **event loop / control loop** with a non-deterministic scheduler. The budget
+is a **circuit breaker + timeout** (ch. 14). The harness-around-the-model is **the Hexagonal/Ports-
+and-Adapters** boundary - the model is the core, tools are ports, your harness adapts and *guards*
+each port. Verification is **the Saga compensation / validation step** (ch. 10, 14). What's new:
+the "scheduler" (the model deciding the next action) is non-deterministic and self-directed, so
+classic control-loop guarantees (termination, bounded resource use) aren't free - you have to
+*impose* them with the budget, where a normal program gets them from its deterministic control flow.
+The agent doesn't terminate because the code says so; it terminates because you built a wall it hits.
+
+->Next: **[06 - Multi-Agent Topologies](06-multi-agent-topologies.md)**.
