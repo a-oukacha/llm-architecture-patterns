@@ -128,3 +128,69 @@ their own data, ontology slice, and experts - that's a natural, stable decomposi
 boundaries thrash. Decompose by *what the work is about*, like any good service boundary.
 
 ---
+
+## Tiered tips
+
+**Senior Dev tip:** agents must communicate via **structured messages** (typed results, ch. 03),
+not free-form natural language. "Agent A writes a paragraph, Agent B interprets it" inserts a
+non-deterministic translation at every boundary, and errors compound multiplicatively across hops.
+A structured handoff (`{findings: [...], confidence: 0.8, evidence: [...]}`) is the inter-service
+contract - make the boundary typed.
+
+**Senior DevOps tip:** trace the whole multi-agent run as one distributed trace with a shared
+correlation ID across every agent and tool call (ch. 13's tracing, kube-vLLM doc 13). Without it,
+debugging "the board produced a wrong assessment" means reconstructing a non-deterministic
+multi-party interaction from disconnected logs - effectively impossible. The correlation ID is the
+thread through the maze.
+
+**Architect tip:** cost scales with agent count *and* with chattiness. A supervisor that
+re-delegates and re-integrates in many rounds can 10× your token bill. Bound the rounds, keep
+worker outputs tight, and measure cost-per-task - multi-agent's failure mode is a quiet cost
+explosion, not a crash.
+
+---
+
+## Senior reflexes
+
+- **First question before going multi-agent:** "can one agent with better context engineering
+  (ch. 02) do this?" Most multi-agent designs are single-agent context failures in disguise. Try
+  the monolith first.
+- **Smell: agents passing prose to each other.** Free-text handoffs compound errors and are
+  un-debuggable. If the boundary isn't a typed contract, the architecture is leaking.
+- **Reflex on a wrong multi-agent output:** find the *handoff* where it went wrong, via the shared
+  trace. The bug is almost always at a boundary - one agent misread another's output - not inside an
+  agent.
+- **Reflex when the swarm is slow/expensive:** count the rounds. Chatty re-delegation is the usual
+  culprit; bound it.
+
+---
+
+## Anti-patterns & smells
+
+- **Premature swarm.** Five agents for a task one well-contexted agent handles. All the
+  coordination cost, none of the benefit - and harder to debug than the monolith.
+- **Free-text handoffs.** Agents communicating in natural language. Non-deterministic translation
+  at every hop; errors multiply. Use structured messages.
+- **Choreography for a decision system.** Peer agents interacting through shared state in a
+  regulated flow. Unpredictable and unauditable - exactly what you can't have.
+- **The supervisor that does the work.** A "supervisor" that doesn't delegate but does everything
+  itself, with workers as decoration. Either commit to delegation or collapse to one agent.
+- **No partial-failure handling.** Assuming every worker returns good output. One garbage worker
+  result silently corrupts the supervisor's synthesis. Validate worker outputs (ch. 03) and design
+  for one failing.
+
+---
+
+## Enterprise-pattern mapping
+
+This is **microservices, SOA, and the actor model** applied to cognition - and the mapping is
+near-exact. Supervisor-worker is **orchestration** (a saga orchestrator, ch. 10); blackboard is the
+**Blackboard architectural pattern** (and shared-state choreography); debate/ensemble is **N-version
+programming / voting**; router is the **API gateway / dispatcher**. The inter-agent message is the
+**service contract**; the correlation ID is **distributed tracing**. What's new under LLMs: every
+service boundary is now a *non-deterministic translation*, so the cardinal microservices lesson -
+"distributed systems are hard; prefer a monolith until you can't" - applies *more* forcefully,
+because each boundary adds not just a network hop but an interpretation step that can silently
+mangle meaning. The agent swarm is a distributed system where every node *and every wire* is fuzzy.
+
+->Next: **[07 - MCP & Tool/Skill Design](07-mcp-tool-design.md)**.
