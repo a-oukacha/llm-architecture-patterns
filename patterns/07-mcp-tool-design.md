@@ -112,3 +112,59 @@ audited tool, because when (not if) a prompt injection hits, the blast radius is
 dedicated dangerous tools, and you want that set small, explicit, and individually guarded.
 
 ---
+
+## Real-world use case: an MCP toolset for case management
+
+The anti-fraud investigator (ch. 05) needs to touch case-management and data systems. Designed by
+the reversibility rule:
+
+```
+MCP server: case-tools
+  RESOURCES (read-only - safe, pulled into context):
+    • transaction_history(account)      ← read
+    • entity_graph(id)                  ← GraphRAG neighborhood (ch.04)
+    • watchlist_status(entity)          ← read
+  TOOLS - read (low-stakes, auto-allowed):
+    • search_cases(query)
+  TOOLS - write (HARD-TO-REVERSE → dedicated, schema-validated, HUMAN-GATED ch.09, audited):
+    • flag_account(account, reason)     ← gated: emits approval request, waits
+    • close_case(case_id, disposition)  ← gated
+    • file_sar(...)                     ← gated + irreversible regulatory filing → always_ask
+
+credentials: case-system OAuth lives in a vault, injected at egress; the agent never sees the token
+networking: egress locked to the case-system host only (ch.13)
+```
+
+Reads are resources/coarse (breadth, safe). Every *mutating, hard-to-reverse* action is a dedicated
+tool behind a human gate with full audit. A prompt injection in a document the agent reads can, at
+worst, make it *propose* a `flag_account` - which a human then rejects. It cannot silently file a
+SAR. The tool design *is* the security boundary.
+
+**Senior Dev tip:** make read operations **resources** (or read-only tools) and write operations
+**dedicated, gated tools** - the read/write split maps cleanly onto the safe/dangerous split. And
+write tool descriptions prescriptively ("Call `flag_account` only when you have concrete evidence of
+fraud; this notifies the customer") - the description is both a usage hint *and* a behavioral
+guardrail the model actually follows.
+
+---
+
+## Tiered tips
+
+**Senior Dev tip:** keep the tool *count* small and the descriptions sharp. Too many tools and
+the model picks wrong; vague descriptions and it calls at the wrong time. If you have a large tool
+library, use **tool search / dynamic discovery** (load only relevant schemas per request) so the
+agent isn't drowning in 50 schemas it doesn't need - this also preserves the prompt cache (ch. 02).
+
+**Senior DevOps tip:** version MCP servers and tool schemas like the APIs they are - a changed
+tool schema mid-conversation invalidates the prompt cache and can break in-flight agents (ch. 02,
+14). And treat third-party MCP servers as **untrusted dependencies**: a malicious or compromised MCP
+server can return poisoned tool results or descriptions that manipulate the agent (a supply-chain
+attack, ch. 13). Pin them, review them, sandbox their reach.
+
+**Architect tip:** MCP turns your internal capabilities into a *plug-in marketplace* - which is
+powerful and a governance surface. Decide deliberately which MCP servers an agent may connect to,
+with what credentials, behind what network policy. "Any agent can plug in any tool" is the same
+mistake as "any service can call any service" - establish the allow-list and the credential-scoping
+model up front (ch. 12, 13).
+
+---
