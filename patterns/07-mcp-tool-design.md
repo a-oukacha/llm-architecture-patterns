@@ -168,3 +168,51 @@ mistake as "any service can call any service" - establish the allow-list and the
 model up front (ch. 12, 13).
 
 ---
+
+## Senior reflexes
+
+- **First question on any new tool:** "is this action reversible?" Reversible -> can be coarse/broad.
+  Irreversible -> dedicated, typed, gated, audited. This one question designs most of the surface.
+- **Smell: a powerful action reachable through bash.** `transfer`, `delete`, `send`, `post`,
+  `deploy` through an opaque shell string is an ungoverned irreversible action - the classic
+  injection blast-radius bug.
+- **Reflex on "the agent calls the wrong tool":** read the *descriptions* it's choosing from. Wrong
+  tool selection is almost always vague/overlapping descriptions or too many tools, not model
+  stupidity.
+- **Reflex on adding a third-party MCP server:** treat it like adding an unaudited dependency with
+  network access - because it is. Where do its credentials live? What can it reach? What if its
+  results are poisoned?
+
+---
+
+## Anti-patterns & smells
+
+- **Irreversible action via coarse tool.** A money-moving or data-deleting action reachable
+  through bash/code-exec. When injection hits, the blast radius is "anything." Promote to a gated
+  dedicated tool.
+- **Tool soup.** 40 tools with overlapping, vague descriptions. The model thrashes on selection.
+  Curate, consolidate, or use dynamic discovery.
+- **Credentials in the prompt or the tool args.** Passing a secret to the model so it can call an
+  API. The secret now lives in the conversation history forever (ch. 13). Credentials belong in a
+  vault, injected at egress.
+- **Trusting MCP server output blindly.** Treating tool results and tool descriptions from a
+  third-party server as safe. Poisoned results/descriptions are a real attack vector (ch. 13).
+- **Mutable tool set mid-conversation.** Swapping tools per turn, blowing the cache and confusing
+  the agent. Keep the set stable; discover, don't swap.
+
+---
+
+## Enterprise-pattern mapping
+
+Tool design is **API design** and the **Anti-Corruption Layer** (ch. 03) at the agent's edge - the
+tool schema is the contract, the harness is the adapter that guards the port (Ports-and-Adapters,
+ch. 05). MCP is a **service mesh / plugin standard** for capabilities - discovery, typed contracts,
+credential injection at the boundary (the **sidecar/egress-proxy** pattern, ch. 13). The
+reversibility-based promotion rule is **the principle of least privilege** plus **command-query
+separation** (reads safe, commands guarded). What's new under LLMs: the *caller* is non-deterministic
+and reads your tool *descriptions* to decide what to call - so the description is part of the
+security surface, not just documentation, and a malicious tool description (from a compromised MCP
+server) is an injection vector with no equivalent in classic API design. The contract text itself
+became attackable.
+
+->Next: **[08 - Memory & State](08-memory-and-state.md)**.
