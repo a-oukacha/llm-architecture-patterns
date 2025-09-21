@@ -133,3 +133,67 @@ reconstruct *why* a decision was made (ch. 10's event sourcing). Mutable "memory
 history; append-only logs let you replay it.
 
 ---
+
+## Tiered tips
+
+**Senior Dev tip:** retrieval is the hard half of memory - *storing* is easy, *retrieving the
+relevant memory at the right moment* is the same problem as ch. 04. An agent that "has memory" but
+can't surface the relevant past at the right time has *storage*, not *memory*. Invest in the
+retrieval policy, not just the store.
+
+**Senior DevOps tip:** memory needs a **forgetting/TTL policy** as a first-class concern. Stale
+facts ("the user lives in Paris" - from two years ago) are worse than no facts because the model
+states them confidently. And memory is **PII at rest** - it falls under GDPR/retention rules, needs
+redaction support (the right to be forgotten = the ability to delete a memory), and must be access-
+controlled per user/tenant (ch. 12). A shared, un-TTL'd, un-redactable memory store is a compliance
+incident.
+
+**Architect tip:** separate the four memory types into separate stores with separate lifecycles.
+The temptation is one "memory" abstraction; the result is fact/event/instruction soup that contradicts
+itself and can't be governed. Distinct stores let you apply the right policy to each - validation on
+semantic, immutability on episodic, governance on procedural, eviction on short-term.
+
+---
+
+## Senior reflexes
+
+- **First check on "the agent forgot / contradicted itself":** is it a *write* failure (never
+  stored) or a *retrieval* failure (stored, not surfaced)? They have completely different fixes; log
+  both sides.
+- **Smell: one big "memory" blob.** Facts, events, and instructions mixed together drift and
+  contradict. The fix is separation by type, not a bigger blob.
+- **Reflex on decision-relevant memory:** ask "what's the provenance?" If the answer is "the agent
+  decided to remember it," that memory shouldn't be driving a decision. Route it through curation.
+- **Reflex on any persistent memory:** where's the TTL and the redaction path? Memory without
+  forgetting is a slowly-rotting, ever-growing liability.
+
+---
+
+## Anti-patterns & smells
+
+- **Memory soup.** One free-text blob holding facts, events, and instructions. Drifts, contradicts,
+  un-governable. Separate by type.
+- **Agent-curated systems of record.** Letting a non-deterministic agent unilaterally write the
+  facts that drive decisions. Plausible-but-wrong memories poison every future decision.
+- **No forgetting.** Memory that only grows and never expires. Stale facts stated confidently;
+  unbounded cost; compliance liability.
+- **Mutable episodic memory.** Overwriting "what happened" with summaries. Loses the audit trail
+  and the ability to reconstruct decisions.
+- **Shared memory across users/tenants.** One memory store leaking one user's facts into another's
+  context. A privacy breach and a side channel (ch. 12).
+
+---
+
+## Enterprise-pattern mapping
+
+This is **state management** and **the read/write store split (CQRS)** applied to a stateless
+component. Semantic memory is a **materialized view / knowledge base**; episodic memory is an
+**event-sourced log** (ch. 10) - append-only, replayable, the audit trail; procedural memory is
+**versioned configuration/code** (ch. 07's skills). The write-policy/retrieval-policy/TTL/conflict-
+resolution questions are exactly the questions you answer for any stateful store. What's new under
+LLMs: the *consumer* of state is non-deterministic and the *curator* might be too - so "who can write
+the system of record" becomes a trust decision, and memory poisoning (via injection, ch. 13) is a
+state-corruption attack with no clean analog in a system where only deterministic code writes the
+database. The database can now be talked into lying to itself.
+
+->Next: **[09 - Human-in-the-Loop](09-human-in-the-loop.md)**.
