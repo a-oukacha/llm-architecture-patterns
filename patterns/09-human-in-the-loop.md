@@ -128,3 +128,67 @@ model were perfect, you'd keep the gate on irreversible regulated actions for *a
 *accuracy*. Design the gate to capture *who decided and why*, not just *yes/no*.
 
 ---
+
+## Tiered tips
+
+**Senior Dev tip:** the agent must pause cleanly and present the human a *decision-ready*
+package - the proposed action, the evidence, the confidence, and the *recommended* choice - not dump
+its raw trajectory. A human approving 200 cases a day needs to decide in seconds; surface the
+signal, hide the reasoning unless they drill in. A good gate makes the human fast *and* informed.
+
+**Senior DevOps tip:** instrument the gate - approval rate, denial rate, time-to-decision,
+override rate. A 99% approval rate means the gate is theater (rubber-stamping) - either the cases
+routed there are too easy (raise the auto-threshold) or the humans aren't really reviewing (UX
+problem). A gate nobody ever denies at isn't a control; it's a latency tax. The override/denial rate
+is the gate's actual signal-to-noise.
+
+**Architect tip:** design the **handback** as carefully as the handoff. When a human takes over,
+how does control return to the system? When the agent waits on approval, what's the timeout and the
+default (fail-closed for dangerous actions, ch. 14)? A HITL system that deadlocks waiting for a human
+who went to lunch is its own outage. The pause must be resumable, timeout-bounded, and durable
+(ch. 11).
+
+---
+
+## Senior reflexes
+
+- **First question per action:** "reversible? high-stakes? how trustworthy is the confidence?"
+  Those three answers place the gate. Irreversible + high-stakes = always gate, full stop.
+- **Smell: the model's self-confidence driving a gate.** "The agent was 90% sure" is not a
+  calibrated signal. If auto-approval keys off model self-report, it's auto-approving the confidently-
+  wrong cases. Replace with a verifiable signal.
+- **Reflex on a high approval rate:** the gate is probably theater. Tighten what gets auto-approved
+  or fix the review UX - a never-denied gate is laundering, not control.
+- **Reflex on any human gate:** what happens on timeout? Dangerous action -> fail closed (don't act).
+  Reversible action -> maybe proceed and flag. Decide it explicitly, or the deadlock is your default.
+
+---
+
+## Anti-patterns & smells
+
+- **Rubber-stamp gate.** Routing so much (or presenting so poorly) that humans approve without
+  reading. Worse than autonomy - it launders un-reviewed decisions as reviewed.
+- **Self-confidence gating.** Auto-executing on the model's own "I'm sure." Auto-approves exactly
+  the confidently-wrong cases. Use verifiable confidence (ch. 15).
+- **Autonomy on the irreversible.** Letting the agent take the regulated, irreversible action
+  without a human. The unbounded-cost failure mode; also usually non-compliant.
+- **The deadlocking pause.** A gate with no timeout and no default. The agent (and the case)
+  hangs forever waiting on a human. Bound it and define the fail-direction.
+- **Dumping the trajectory on the reviewer.** Making a human read the agent's raw chain-of-thought
+  to decide. Surface a decision-ready package or the gate becomes the bottleneck.
+
+---
+
+## Enterprise-pattern mapping
+
+HITL is the **approval workflow / maker-checker (segregation of duties)** control from enterprise
+systems, plus **circuit-breaker-to-human** failover (ch. 14). Confidence-gating is **risk-based
+routing** (the same logic as fraud-scoring thresholds that auto-clear low-risk and route high-risk to
+review - which is literally the user's domain). The handback/timeout design is **saga compensation and
+timeout handling** (ch. 10, 11). What's new under LLMs: the thing being gated is a *non-deterministic*
+proposal, and the confidence signal you'd normally trust (a deterministic rule's certainty) is now a
+model's unreliable self-assessment - so the maker (the model) can't be trusted to report its own
+certainty, which is why the *checker* side and the *verifiable-confidence* engineering (ch. 15) carry
+more weight here than in a classic maker-checker flow where the maker at least fails honestly.
+
+->Next: **[10 - Event-Driven, Sagas & CQRS](10-event-driven-sagas.md)** - Part C, the systems layer.
