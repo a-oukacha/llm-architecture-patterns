@@ -115,3 +115,60 @@ actions not just for "step crashed" but for "step succeeded but verification (ch
 it." Design compensation for the *semantic* failure, not only the *technical* one.
 
 ---
+
+## Real-world use case: document-processing saga in the anti-fraud platform
+
+A submitted document kicks off a multi-step, multi-system, partially-irreversible process. Modeled
+as an orchestrated saga with an event-sourced log:
+
+```
+command: ProcessSubmission(submission_id)
+saga steps (orchestrated, durable ch.11; each appends to the event log):
+  1. classify document            → DocumentClassified
+  2. extract fields (LLM, ch.03)  → FieldsExtracted        compensate: discard extraction
+  3. run forgery/tamper checks    → ChecksRun
+  4. update KYC graph (ch.04)     → GraphUpdated           compensate: revert the triples (HAS effect)
+  5. risk-score                   → Scored
+  6a. low risk → auto-approve     → SubmissionApproved     compensate: revoke approval (HAS effect)
+  6b. high risk → file SAR        → SARFiled  IRREVERSIBLE - gated by a human first (ch.09)
+
+CQRS read models projected from the event log:
+  • case-status view (analyst UI)   • audit trail (compliance - the full "why")   • ops metrics
+```
+
+The event log *is* the audit trail - every step, input, and decision is an immutable event you can
+replay to answer "why was this approved?" The saga's compensation handles the partially-completed
+failure (step 4 updated the graph, step 5 failed -> revert the graph). And the one truly irreversible
+step (file SAR) is gated by a human (ch. 09) *and* recorded as an event with the deciding human's
+identity. This is event-driven architecture and sagas, unchanged - the only LLM-specific part is that
+step 2 and the risk score are non-deterministic, which makes the audit log and the compensation
+*more* valuable, not less.
+
+**Senior Dev tip:** make every agent action **idempotent** and key it with an event/request ID.
+Non-deterministic steps get retried (ch. 14) - and a retry that re-executes a side effect (charges
+twice, files two SARs) is a disaster. Idempotency keys turn "retry the step" from dangerous into
+safe, which is what makes the whole saga recoverable.
+
+---
+
+## Tiered tips
+
+**Senior Dev tip:** emit **rich, typed events** at every meaningful agent transition - not just
+start/end, but tool-called, step-completed, human-gate-hit, verification-result. These events power
+the UI, the audit trail, *and* your observability (ch. 13) for free. An agent that only emits "done"
+is a black box; one that narrates its saga in events is observable, debuggable, and auditable by
+construction.
+
+**Senior DevOps tip:** the event bus gives you **backpressure and buffering** that a synchronous
+API can't. When LLM provider rate limits hit (ch. 14) or a downstream is slow, the queue absorbs the
+spike instead of cascading failures back to callers. Size the queue, set the DLQ (dead-letter) policy
+for poison messages (the document that fails extraction forever), and alert on queue depth - it's
+your early warning for an LLM-provider or downstream problem.
+
+**Architect tip:** the event log as system-of-record is what makes LLM decisions *defensible*.
+"Why did the system approve this?" answered by replaying an immutable event sequence - classified as
+X, extracted Y, scored Z by model version V, decided by rule R - is an audit-grade answer. Build the
+event-sourced log from day one; retrofitting auditability onto a system that only stored final state
+is painful and sometimes impossible.
+
+---
