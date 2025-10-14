@@ -172,3 +172,48 @@ event-sourced log from day one; retrofitting auditability onto a system that onl
 is painful and sometimes impossible.
 
 ---
+
+## Senior reflexes
+
+- **First reflex on "expose the agent as an API":** is this work long-running or failure-prone? If
+  yes, it's a command + event-driven saga, not a blocking call. Don't hold a connection hostage for
+  a 15-minute non-deterministic process.
+- **Smell: an agent process with no recovery story.** "What happens if it crashes at step 4?" If the
+  answer is "we re-run from scratch and hope," you need durable execution (ch. 11) and idempotent,
+  compensatable steps.
+- **Reflex on any step with side effects:** is it idempotent, and does it have a compensating action?
+  Non-deterministic steps *will* be retried; un-idempotent side effects *will* double-fire.
+- **Reflex on "why did it decide that?":** can you answer it from an immutable event log? If you're
+  reconstructing from mutable final state, the auditability is already lost.
+
+---
+
+## Anti-patterns & smells
+
+- **The blocking agent endpoint.** A synchronous HTTP call that runs a long agentic process.
+  Times out, can't recover, no progress visibility, holds connections. Make it a command + events.
+- **No compensation.** A multi-step process with side effects and no rollback. A failure at step 4
+  leaves the system half-updated and inconsistent. Sagas exist for exactly this.
+- **Un-idempotent retried steps.** Retrying a step that charges or files or sends, with no
+  idempotency key. Double effects. The nastiest, hardest-to-reproduce class of bug.
+- **Storing only final state.** No event log, just "approved/rejected." When the auditor asks
+  "why," you have nothing to replay. Event-source decision-critical processes.
+- **Pure choreography for the process flow.** Scattering a multi-step agentic process across event
+  subscribers with no orchestrator. "Where is it stuck?" becomes unanswerable.
+
+---
+
+## Enterprise-pattern mapping
+
+This chapter *is* the mapping - it's event-driven architecture, **sagas**, **event sourcing**, and
+**CQRS** applied essentially unchanged, with the LLM as a non-deterministic saga step. The patterns
+need no reinvention; your microservices/DDD experience transfers 1:1. What's new under LLMs: the saga
+steps fail *non-deterministically and sometimes wrongly-successfully*, which (a) makes compensation
+matter for *semantic* failure (verification rejected a successful step), not just technical failure,
+(b) makes idempotency non-negotiable because retries are frequent, and (c) makes the event-sourced
+audit log a *correctness and compliance* artifact rather than just an ops convenience - because the
+"why" behind a non-deterministic decision can't be reconstructed any other way. The enterprise
+architect's edge here is enormous: most LLM-platform builders are rediscovering sagas the hard way;
+you already own them.
+
+->Next: **[11 - Orchestration & Durable Execution](11-orchestration-durable-execution.md)**.
