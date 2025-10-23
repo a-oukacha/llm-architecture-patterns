@@ -111,3 +111,58 @@ changed definition). Without it, every deploy either drops in-flight work or blo
 queue drains. For anything long-running, durable execution isn't a feature - it's the deploy story.
 
 ---
+
+## Real-world use case: a multi-day enhanced-due-diligence (EDD) process
+
+An EDD case can span days - waiting on third-party data, on the subject to provide documents, on a
+senior analyst's review (ch. 09). It must survive deploys, crashes, and long waits, and every step
+must be auditable (ch. 10).
+
+```
+durable workflow: EnhancedDueDiligence(subject_id)
+  activity: gather_initial_data        (retried, timed-out, idempotent)   ─▶ checkpoint
+  activity: build_entity_graph (ch.04)                                    ─▶ checkpoint
+  await:    third_party_data_signal    (dehydrated - could be 2 days)     ← costs nothing while waiting
+  activity: agent_investigate (bounded durable agent, ch.05)             ─▶ checkpoint
+            - survives a crash mid-investigation; resumes without re-paying prior LLM calls
+  await:    senior_analyst_approval (ch.09)  (dehydrated - could be 1 day)
+  activity: file_decision              (idempotent; the one irreversible step)
+  → emit events throughout (ch.10): the audit trail
+deploy during any of this → in-flight EDD cases checkpoint + resume on new code (versioned)
+crash during the agent step → replay to the last checkpoint, continue (no double-charging LLM calls)
+```
+
+The durable engine owns the multi-day saga; a *bounded* agent (ch. 05) handles the one open-ended
+investigation step, itself durable so a crash mid-investigation doesn't lose (or re-pay for) the work
+already done. The dehydration during the multi-day human waits is what makes running thousands of
+concurrent EDD cases economical - waiting processes consume nothing.
+
+**Senior Dev tip:** make every LLM call an **idempotent activity with a stable ID** so that
+replay-after-crash returns the *recorded* result instead of re-calling the model. Without it, replay
+re-pays for every LLM call (expensive) and - worse - a non-deterministic re-call returns a *different*
+answer, breaking the determinism replay depends on. Record-and-replay LLM results; don't re-roll them.
+
+---
+
+## Tiered tips
+
+**Senior Dev tip:** keep the durable workflow definition **deterministic** - the engine replays
+it to rebuild state, so non-determinism *in the workflow code* (a `random()`, a `now()`, a direct LLM
+call in the orchestration path) breaks replay. Push all non-determinism - including the LLM calls -
+into *activities*, whose results are recorded and replayed, never re-executed. This is the cardinal
+durable-execution rule and it maps perfectly onto "the LLM is the non-deterministic part": it belongs
+in an activity, never in the control flow.
+
+**Senior DevOps tip:** plan **workflow versioning** before your first deploy with in-flight runs.
+A changed workflow definition can break processes mid-flight that started on the old definition. The
+durable engines have versioning primitives (patched/get-version); use them, or a routine deploy
+corrupts every running EDD case. This is the durable-execution equivalent of a schema migration -
+treat it with the same care.
+
+**Architect tip:** durable execution turns "what's our agent crash-recovery strategy?" from a
+hand-wavy worry into a solved, off-the-shelf capability. For a regulated, long-running process, that
+recoverability *is* a reliability requirement (and often a compliance one - you can't lose a case
+mid-flight). Adopt durable execution early; bolting crash-recovery onto a stateful-in-memory agent
+later is a rewrite.
+
+---
