@@ -166,3 +166,47 @@ mid-flight). Adopt durable execution early; bolting crash-recovery onto a statef
 later is a rewrite.
 
 ---
+
+## Senior reflexes
+
+- **First question on any multi-step LLM process:** "what happens on crash at each step?" If the
+  answer is "lose it / start over," reach for durable execution. The crash story is the design.
+- **Smell: an LLM call in the orchestration/control path.** Non-determinism in code the engine
+  replays breaks replay. The LLM call belongs in a recorded activity, always.
+- **Reflex on long human waits:** is the process *dehydrated* or holding resources? A process pinning
+  a worker for two days waiting on an analyst is an idle-resource leak; durable engines dehydrate it.
+- **Reflex before a deploy with running agents:** is the workflow *versioned*? An unversioned
+  definition change is a mid-flight corruption waiting to happen.
+
+---
+
+## Anti-patterns & smells
+
+- **Stateful-in-memory long agent.** A multi-hour agent holding its state in process memory.
+  Crash or deploy = total loss. Durable execution exists for exactly this.
+- **Re-rolling LLM calls on replay.** Activities that re-call the model on replay instead of
+  returning recorded results. Re-pays cost *and* breaks determinism (different answer each replay).
+- **Non-determinism in the workflow body.** `now()`/`random()`/direct LLM calls in the
+  orchestration code the engine replays. Replay diverges; state corrupts.
+- **Unversioned workflow deploys.** Changing a workflow definition with runs in flight. Mid-flight
+  processes break on the new code.
+- **Blocking a worker on a human.** Holding a thread/resource through a multi-day human wait
+  instead of dehydrating. Idle resource leak that caps concurrency.
+
+---
+
+## Enterprise-pattern mapping
+
+Durable execution *is* the **workflow engine / process orchestration** tradition (BPM, Temporal,
+Camunda, Step Functions) plus **event sourcing** (ch. 10) under the hood - the state is the replayable
+event history. The deterministic-workflow / non-deterministic-activity split is the engine's core
+contract, and it lands perfectly on LLMs: the model is the canonical non-deterministic activity. The
+versioning concern is **schema/process migration**. What's new under LLMs: the non-deterministic
+activity is *expensive* (so record-and-replay is a cost optimization, not just a correctness one) and
+its non-determinism is *semantic* (a re-rolled call gives a different *answer*, not just a different
+timestamp), which makes recording activity results load-bearing for replay correctness in a way that
+a deterministic-ish activity's results aren't. Your BPM/orchestration experience is, again, a direct
+transfer - the durable engine doesn't care that the slow, flaky, non-deterministic step happens to be
+a language model.
+
+->Next: **[12 - Routing, Caching & Gateways](12-routing-caching-gateways.md)**.
