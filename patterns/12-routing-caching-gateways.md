@@ -114,3 +114,58 @@ where wrong-but-close is acceptable, and treat the similarity threshold as a *sa
 a hit-rate dial. When in doubt, exact-cache only.
 
 ---
+
+## Real-world use case: a gateway for the GenAI platform
+
+The platform serves many LLM features - chat, extraction, risk reasoning, embeddings - across tenants,
+mixing self-hosted vLLM (kube-vLLM) and external APIs. One gateway fronts them all:
+
+```
+gateway policy:
+  ROUTING:
+    • embeddings / classification  → small self-hosted model (cheap, kube-vLLM cluster)
+    • extraction (ch.03)           → mid model, strict-output capable
+    • fraud/EDD reasoning (ch.05)  → frontier / fine-tuned model (quality-critical)
+    • over-tenant-budget           → downgrade tier or queue (ch.14)
+  CACHING:
+    • exact + prompt-prefix        → everywhere (safe)
+    • semantic                     → ONLY on the help/FAQ assistant - NEVER on risk decisions
+  POLICY (once, here):
+    • auth + per-tenant rate/token limits (ch.13)   • budget enforcement
+    • full request/response logging (audit, ch.10)  • provider fallback (ch.14)
+    • prefix/KV-aware routing to warm vLLM replicas (kube-vLLM doc 09)
+```
+
+Apps speak one OpenAI-compatible endpoint and never know which model answered. Switching the fraud
+model, adding a tenant budget, or failing over a provider is a gateway change, not a fleet redeploy.
+And the *one* place semantic caching is dangerous - risk decisions - is explicitly excluded.
+
+**Senior Dev tip:** classify-then-route with a *tiny, fast* classifier (or cheap heuristics),
+not your big model - the routing decision must be far cheaper than the call it routes, or you've
+added cost instead of saving it. A 50ms small-model/embedding classification that routes 70% of
+traffic to a 10×-cheaper model is a massive win; a frontier-model "which model should I use?" call in
+front of every request is self-defeating.
+
+---
+
+## Tiered tips
+
+**Senior Dev tip:** make the gateway **OpenAI-API-compatible** so apps and agent frameworks plug
+in unchanged and you can swap providers/models behind it freely. The compatibility layer is what
+makes the gateway a *seam* rather than a *coupling* - clients depend on the interface, not the model.
+Body-based routing (dispatch on the `model` field, kube-vLLM doc 09) gives multi-model behind one
+endpoint for free.
+
+**Senior DevOps tip:** the gateway is on the **critical path** - its availability caps your whole
+LLM platform's availability. It needs the same reliability engineering as any tier-0 service:
+redundancy, health checks, low-latency caching, and a *bypass/degraded* mode so a gateway hiccup
+doesn't take down every feature. And cache invalidation is a real concern - a cached answer to a
+question whose underlying data changed is stale-but-confident; tie cache TTLs to data freshness
+(ch. 04).
+
+**Architect tip:** route by **cost/quality policy expressed as config**, not hardcoded model IDs.
+"Reasoning tasks -> tier-A model, extraction -> tier-B" as policy lets you re-balance cost vs quality,
+adopt a new model, or respond to a price change with a config edit and a canary (ch. 15), not a code
+change across callers. The routing *policy* is a first-class, versioned platform artifact.
+
+---
