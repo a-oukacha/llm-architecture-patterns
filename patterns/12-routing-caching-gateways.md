@@ -169,3 +169,49 @@ adopt a new model, or respond to a price change with a config edit and a canary 
 change across callers. The routing *policy* is a first-class, versioned platform artifact.
 
 ---
+
+## Senior reflexes
+
+- **First question on cost blowup:** are easy requests hitting the expensive model? Difficulty/task
+  routing is usually the biggest, safest cost lever - check the routing distribution before
+  optimizing prompts.
+- **Smell: apps calling models directly.** Bypassing the gateway scatters policy and blinds your
+  observability and cost metering. Every direct call is a governance hole.
+- **Reflex before enabling semantic caching anywhere:** "what's the cost of a wrong-but-close hit
+  here?" If it's a decision or personalized, don't. If it's FAQ, set the threshold conservatively
+  and monitor wrong-hit complaints.
+- **Reflex on gateway design:** what's the degraded mode if the gateway itself is unhealthy? A
+  single point of failure in front of all LLM traffic needs a bypass story.
+
+---
+
+## Anti-patterns & smells
+
+- **One model for everything.** Routing all traffic to the frontier model. You're paying 10× on the
+  70% of requests a small model handles fine. Route by difficulty/task.
+- **Semantic cache on decisions.** Serving a "close enough" cached answer for a risk, price, or
+  personalized query. Confidently-wrong output; a correctness bug.
+- **Direct model calls from apps.** No central seam -> scattered auth, no cost metering, no
+  fallback, blind observability. Funnel through the gateway.
+- **Routing decision costlier than the call.** Using a big model to decide which model to use.
+  Net cost increase. Route with a tiny classifier or heuristics.
+- **Stale cache, fresh data.** Caching with TTLs decoupled from the underlying data's freshness.
+  Confidently-stale answers from a "working" system.
+
+---
+
+## Enterprise-pattern mapping
+
+The LLM gateway is the **API gateway / reverse proxy / service mesh** pattern, unchanged - central
+policy enforcement (auth, rate limiting, observability), routing/load-balancing, and a stable façade
+over swappable backends (the **Facade** and **Strategy** patterns). Caching is **caching**, with the
+classic invalidation problem. Difficulty routing is **content-based routing / tiered service**. What's
+new under LLMs: routing is now a *cost/quality* decision (the backends differ in price *and*
+intelligence, not just load), and caching has a *correctness* dimension - a semantic cache can return
+a *wrong answer*, not merely a stale-but-valid one, because "similar request" doesn't guarantee "same
+correct response." So the gateway gains a routing-policy and cache-safety responsibility that a
+classic API gateway, fronting deterministic equivalent backends, never had. Your API-gateway and
+service-mesh experience transfers directly; the new muscle is treating model choice and cache scope as
+*correctness* levers, not just performance ones.
+
+->Next: **[13 - Secure Tool Execution](13-secure-tool-execution.md)**.
