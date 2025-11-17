@@ -119,3 +119,60 @@ irreversible actions (human gates), and can't escape the box (microVM). Containm
 posture; everything else is a speed bump. Your zero-trust instincts are exactly right here.
 
 ---
+
+## Real-world use case: sandboxed document-forensics tooling
+
+The anti-fraud agent runs analysis on **attacker-supplied documents** - the worst case, because the
+input is literally controlled by the adversary, and a malicious PDF can carry both an exploit *and* a
+prompt injection. Defense-in-depth:
+
+```
+submitted document (UNTRUSTED - attacker-controlled)
+   ▼
+┌─ microVM (Firecracker), per-submission, disposable ────────────────────────┐
+│  • runs OCR / forgery-detection / model-generated analysis code             │
+│  • non-root, read-only rootfs, dropped caps, no host mounts                  │
+│  • EGRESS: deny-by-default - can reach the internal extraction API only;     │
+│    NO general internet (a malicious doc can't phone home / exfiltrate)       │
+│  • CREDENTIALS: none inside; the case-system token is injected at the         │
+│    egress proxy (ch.07), invisible to anything in the box                    │
+└──────────────────────────────────────────────────────────────────────────────┘
+   ▼  structured findings only (ch.03)
+output validation (ch.15) ─▶ human gate for any action (ch.09) ─▶ audit log (ch.10)
+the microVM is destroyed after the submission - no state persists between documents
+```
+
+Even if a crafted document fully subverts the agent - exploits the parser *and* injects "exfiltrate
+all case data" - the blast radius is one disposable microVM with no secrets, no general egress, no
+host access, and no power to take an irreversible action without a human. The attacker's best outcome
+is a *proposed* action a human rejects and an audit log entry. That's containment working.
+
+**Senior DevOps tip:** make the sandbox **per-task and disposable** - fresh microVM per
+submission, destroyed after. This kills cross-request contamination (one malicious document can't
+poison the environment for the next), bounds resource leaks, and means a compromised sandbox lives
+seconds, not forever. Disposability is half the security; a long-lived shared sandbox accumulates
+attacker footholds.
+
+---
+
+## Tiered tips
+
+**Senior Dev tip:** the credential-isolation pattern (ch. 07) is the highest-leverage single
+control: **secrets never enter the sandbox.** The agent's code sees a placeholder; the real token is
+substituted by an egress proxy on requests to allow-listed hosts. Even a fully subverted agent under
+injection cannot read or exfiltrate a credential it never had. Never pass a secret to the model or
+into the execution environment "so it can call the API" - that puts the secret in the conversation
+history *and* the sandbox, defeating the whole containment design.
+
+**Senior DevOps tip:** **egress deny-by-default** is the anti-exfiltration control that matters
+most and the one most often forgotten. An agent that can reach the open internet can be made to POST
+your data anywhere. Lock egress to the exact hosts the task needs; everything else denied. This single
+network policy neutralizes most exfiltration regardless of what the agent was tricked into deciding.
+
+**Architect tip:** treat **third-party MCP servers and tools as supply-chain risk** (ch. 07). A
+compromised or malicious MCP server can return poisoned tool results or tool *descriptions* that
+manipulate your agent - an injection vector that bypasses input filtering entirely because it comes
+through the "trusted" tool channel. Pin and review external tool providers, sandbox their reach, and
+validate their outputs like any other untrusted input. The tool boundary is a trust boundary.
+
+---
