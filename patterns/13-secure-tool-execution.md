@@ -176,3 +176,52 @@ through the "trusted" tool channel. Pin and review external tool providers, sand
 validate their outputs like any other untrusted input. The tool boundary is a trust boundary.
 
 ---
+
+## Senior reflexes
+
+- **First question on any agent that executes code or calls external tools:** "what's the blast radius
+  if it's fully subverted?" If the answer isn't "a disposable box with no secrets and locked egress,"
+  the containment isn't there.
+- **Smell: a secret passed to the model or into the sandbox.** Credentials in prompts, tool args, or
+  the execution environment. Move them to a vault, inject at egress. The secret should never be
+  reachable from inside the box.
+- **Reflex on "we'll filter prompt injection":** good - now design as if the filter failed. If the
+  system isn't safe with the agent fully subverted, prevention is load-bearing and it shouldn't be.
+- **Reflex on egress:** is it deny-by-default? An agent with open internet egress has an exfiltration
+  channel by default. Lock it before anything else.
+
+---
+
+## Anti-patterns & smells
+
+- **Unsandboxed code execution.** Running model-generated code in the host process or a thin
+  container. One injection = RCE on your infrastructure. Untrusted code runs in a microVM, period.
+- **Prevention as the control.** Relying on input filtering / delimiters to stop injection, with no
+  containment behind it. There is no reliable injection prevention; architect for a subverted agent.
+- **Secrets in the sandbox.** Credentials passed to the model or the execution environment. A
+  subverted agent exfiltrates them. Vault + egress injection.
+- **Open egress.** A sandbox that can reach the internet. Free exfiltration channel. Deny by
+  default, allow-list narrowly.
+- **Long-lived shared sandbox.** Reusing one execution environment across requests/tenants.
+  Cross-contamination and accumulating footholds. Per-task, disposable.
+- **Trusting tool output.** Treating MCP/tool results as safe. Poisoned results are an injection
+  vector through the trusted channel.
+
+---
+
+## Enterprise-pattern mapping
+
+This is **zero-trust, defense-in-depth, least privilege, the confused-deputy problem, and
+supply-chain security** - your existing security architecture, applied to an agent. The sandbox is
+**process/VM isolation** (Firecracker/gVisor, the same tech behind serverless and multi-tenant
+compute); egress control is **network segmentation / deny-by-default firewalling**; credential
+injection at egress is the **secrets-management / sidecar-proxy** pattern; per-task disposability is
+**immutable, ephemeral infrastructure**. What's new under LLMs: the *untrusted instruction channel is
+the data itself* - there's no clean separation between "data the agent processes" and "instructions
+the agent follows," so prompt injection is a confused-deputy attack with no equivalent input-
+sanitization fix (you can't sanitize away the instruction-ness of natural language). That's precisely
+why the security posture must be *containment*, not *prevention* - and it's why an architect with real
+microVM/zero-trust depth (rather than just LLM knowledge) builds dramatically safer agent systems.
+This chapter is where your background is the differentiator, not a footnote.
+
+->Next: **[14 - Reliability for Non-Determinism](14-reliability-nondeterminism.md)** - Part D begins.
