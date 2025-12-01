@@ -134,3 +134,70 @@ auditable*, which on a decision path beats "smart but unavailable/unverifiable."
 deterministic floor first; the model is the enhancement on top, not the load-bearing wall.
 
 ---
+
+## Tiered tips
+
+**Senior Dev tip:** handle the **refusal** stop reason explicitly - modern models can return a
+successful response that is a *refusal*, not content. Code that blindly reads the first content block
+crashes or mis-behaves on refusals. Check the stop reason before consuming output, and route refusals
+to a fallback or a handled path (ch. 12's gateway can do this centrally).
+
+**Senior DevOps tip:** monitor **drift** as a first-class reliability signal. A provider's silent
+model update can change behavior, output format, latency, or refusal rate overnight - your "working"
+system degrades with no error and no deploy on your side. Run a small **canary eval** (ch. 15)
+continuously against a golden set; alert when scores move. This is the LLM equivalent of synthetic
+monitoring, and it's the only way to catch drift before users do.
+
+**Architect tip:** budget enforcement is a reliability concern, not just a cost one - a runaway
+agent loop (ch. 05) or a retry storm can exhaust your rate limits or your spend, taking down the
+*whole* platform for everyone. Per-tenant and global budgets at the gateway (ch. 12) are circuit
+breakers for cost: when a tenant or the system blows its budget, throttle or shed *that* load before
+it starves everyone. Cost overrun is an availability incident in disguise.
+
+---
+
+## Senior reflexes
+
+- **First question per LLM call:** "augmenting or deciding?" That answer sets the fail-direction
+  (open vs closed) and how much you trust the output. Get it wrong and you've built either a fragile
+  product or a blind decision-maker.
+- **Smell: retrying a wrong answer.** If your "reliability" for correctness is "call it again," you've
+  confused availability with correctness. Re-rolling gives a *different* wrong answer. Verify (ch. 15).
+- **Reflex on a decision path:** is there a deterministic fallback and a fail-closed default? A
+  decision path with no floor and a fail-open default is an incident waiting for a provider blip.
+- **Reflex on "it suddenly got worse with no deploy":** suspect drift. Run the canary eval; the
+  provider may have shipped a model change under you.
+
+---
+
+## Anti-patterns & smells
+
+- **Fail-open decisions.** A consequential gate built to "keep working" when the model is down - so
+  it makes the consequential call without the safeguard. The worst LLM reliability failure.
+- **Retry as correctness.** Treating retries as a fix for wrong answers. They fix availability, not
+  correctness. Verify wrong-but-confident output; don't re-roll it.
+- **No deterministic floor on a decision.** Betting the whole decision path on a non-deterministic,
+  externally-hosted, occasionally-down model with no rule-based fallback.
+- **Ignoring refusals / stop reasons.** Reading output without checking why generation stopped.
+  Crashes or mis-handles on refusals and truncations.
+- **No drift detection.** Assuming the model behaves today like it did at launch. Silent provider
+  updates degrade you with no error. Canary-eval continuously.
+- **Unbounded retries / no budget.** Retry storms and runaway loops that exhaust rate limits or
+  spend, taking down the platform.
+
+---
+
+## Enterprise-pattern mapping
+
+The availability half is **the resilience canon, unchanged** - **circuit breaker, retry-with-backoff,
+timeout, bulkhead, fallback, graceful degradation, backpressure** (Hystrix/resilience4j territory),
+plus **fail-open/fail-closed** safety design from control systems. Your distributed-systems experience
+transfers verbatim. What's genuinely new under LLMs is the **correctness failure**: a dependency that
+returns `200 OK` with a *wrong* answer has no classic analog - a normal service that's "up" gives you
+*valid* responses. So the resilience toolkit, which assumes "responded successfully" => "responded
+correctly," has a gap exactly where LLMs are weakest. Verification (ch. 15) is the new pattern that
+fills it - it's the reliability control for the failure mode that retries and circuit breakers
+structurally cannot see. Reliability for LLMs = your existing resilience playbook *plus* a verification
+layer for the "confidently wrong" failure that playbook never had to handle.
+
+->Next: **[15 - Evaluation & Guardrails as Architecture](15-evaluation-guardrails.md)**.
