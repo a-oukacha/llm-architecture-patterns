@@ -112,3 +112,63 @@ regresses); a team without one is guessing on every change. In a regulated domai
 also your evidence that you *measure* quality - which auditors ask about.
 
 ---
+
+## Real-world use case: the trust layer for GraphRAG due-diligence
+
+The due-diligence assistant (ch. 04, 06) makes claims that drive compliance decisions. "Plausible" is
+not enough - every claim must be *grounded and verifiable*. The eval + guardrail architecture:
+
+```
+OFFLINE (deploy gate, ch.11):
+   gold set: due-diligence questions + analyst-verified answers + the supporting evidence
+   on any model/prompt/index change ─▶ run the suite ─▶ measure:
+     • faithfulness - is every claim supported by retrieved evidence? (RAGAS-style)
+     • context precision/recall - did retrieval (ch.04) surface the right facts?
+     • hallucination rate - claims with NO source → hard fail
+     • the sanctions-path test set - does it find known multi-hop exposures?
+   regression beyond threshold ─▶ BLOCK the release
+
+ONLINE (request path):
+   input guardrail:  injection scan on the dossier content (ch.13), scope check (this analyst's case)
+   output guardrail: EVERY claim must cite a retrieved source (ch.04 path); uncited claim ─▶ block
+                     faithfulness check (claim ⊆ evidence); fail ─▶ regenerate or flag
+   → verified, sourced finding ─▶ human gate for any action (ch.9) ─▶ audit log (ch.10)
+```
+
+The faithfulness guardrail - *every claim must trace to a retrieved source or it's blocked* - is what
+converts a "plausible AI summary" into an "auditable, evidence-backed finding." It directly attacks
+the confidently-wrong failure (ch. 14): an unsupported claim never reaches a human or a decision. In a
+domain where a hallucinated adverse-media hit or a missed sanctions path is a serious failure, this
+guardrail *is* the product's credibility.
+
+**Senior Dev tip:** for RAG/GraphRAG, **faithfulness-to-retrieved-context is your most important
+online guardrail** - measure whether each generated claim is entailed by the evidence you retrieved,
+and block/flag claims that aren't. It catches the exact failure mode users can't catch themselves: a
+fluent, confident statement the sources don't actually support. Pair it with context precision/recall
+(ch. 04) offline so you know retrieval is feeding the generator the right facts in the first place.
+
+---
+
+## Tiered tips
+
+**Senior Dev tip:** build the gold set from **real production failures**, not synthetic
+examples. Every time the system gets something wrong in prod, that case becomes a permanent eval
+example - so the same failure can never silently regress again. This turns evaluation from a static
+test suite into a ratchet that only tightens. Synthetic eval sets miss the weird real inputs; failure-
+derived ones are exactly the hard cases.
+
+**Senior DevOps tip:** wire the eval suite into CI/CD as a **release gate** (ch. 11) - a model,
+prompt, or index change that regresses the gold set beyond threshold fails the build, same as a unit
+test. And run a *subset* continuously in prod as a **drift canary** (ch. 14). Pair the *quality* gate
+here with the *performance* gate from kube-vLLM doc 13 (latency/throughput): a change must be *still
+fast* and *still right* before it ships. Those two gates are what make model changes routine instead
+of terrifying.
+
+**Architect tip:** map guardrails to the **OWASP LLM Top 10** (prompt injection, insecure output
+handling, sensitive-info disclosure, excessive agency, etc.) and check coverage deliberately -
+they're the canonical risk taxonomy and a clean way to demonstrate diligence to security and
+compliance. "Excessive agency" maps to ch. 01/09 (don't let the agent do too much unattended);
+"insecure output handling" to ch. 03/13 (validate and sandbox); "prompt injection" to ch. 13
+(contain). The Top 10 is a checklist; your patterns are the controls.
+
+---
