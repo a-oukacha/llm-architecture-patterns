@@ -172,3 +172,54 @@ compliance. "Excessive agency" maps to ch. 01/09 (don't let the agent do too muc
 (contain). The Top 10 is a checklist; your patterns are the controls.
 
 ---
+
+## Senior reflexes
+
+- **First question before any model/prompt/index change ships:** "did it regress the gold set?" No
+  gold set -> you're flying blind on every change. The eval gate is the difference between fearless and
+  reckless iteration.
+- **Smell: "the output looks good" as the quality bar.** Eyeballing a few examples is not evaluation.
+  Confidently-wrong output *looks good* by definition. You need measured faithfulness/accuracy on a
+  labeled set, not vibes.
+- **Reflex on a RAG/GraphRAG answer:** does every claim cite a source you actually retrieved? Uncited
+  claims are hallucination candidates - block or flag them inline on decision paths.
+- **Reflex on trusting an LLM-judge score:** what's its agreement rate with human labels on your gold
+  set? An uncalibrated judge is an opinion, not a measurement.
+
+---
+
+## Anti-patterns & smells
+
+- **Eval as an afterthought.** Shipping a non-deterministic decision-maker with no measurement of
+  whether it's right. The core liability this whole catalog exists to prevent.
+- **Vibes-based quality.** "We looked at some outputs, seems good." Confidently-wrong output passes
+  the eyeball test. Measure on a labeled gold set.
+- **No regression gate.** Changing the model/prompt/index with nothing checking for regressions.
+  A "better" model can be quietly worse on your domain; you find out from users.
+- **Async-only guardrails on a decision path.** Monitoring harmful output *after* it acted. On a
+  consequential path, the guardrail must be inline and block.
+- **LLM-judge as ground truth on high stakes.** Letting a non-deterministic judge make the final
+  call on an irreversible decision. Calibrate it, use it for scale/triage, gate the decision with
+  deterministic checks or a human (ch. 09).
+- **No drift canary.** Trusting that the model behaves in prod like it did in eval forever
+  (ch. 14). Provider updates regress you silently.
+
+---
+
+## Enterprise-pattern mapping
+
+Offline evaluation is your **automated test suite + CI/CD quality gate**, applied to a probabilistic
+system - so "pass/fail" becomes "score vs threshold" and the gold set is your test corpus. Online
+guardrails are **input validation + output sanitization + a policy enforcement point (PEP)** in the
+request path - the same controls as a WAF or an API guardrail tier, plus content/safety classifiers.
+The drift canary is **synthetic monitoring**. LLM-as-judge is **N-version / property-based testing**
+with a fuzzy oracle. What's new under LLMs: the system under test is *non-deterministic*, so
+correctness is *statistical* (a pass rate, not a green check), and the *oracle* (what's "correct") is
+often itself fuzzy - which is why the gold set, calibration, and faithfulness-to-evidence matter so
+much more than in deterministic testing, where the oracle is just an `assertEqual`. You can't write
+`assert output == expected` against a generator; you measure `faithfulness(output, evidence) > 0.9`
+across a corpus. That shift - from binary assertions to statistical, evidence-grounded measurement -
+is the architectural adaptation, and it's what makes a regulated LLM system *defensible* rather than
+merely *functional*.
+
+->Next: **[16 - Reference Architectures](16-reference-architectures.md)** - assembling the catalog.
