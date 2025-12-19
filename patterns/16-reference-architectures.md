@@ -81,3 +81,119 @@ right and the rest follows; get it wrong (let the agent decide) and no amount of
 saves you.
 
 ---
+
+## Reference Architecture B - Document-Forensics Anti-Fraud Pipeline
+
+**Goal:** verify attacker-supplied documents for fraud at volume, auto-clearing the obvious and
+escalating the suspicious - where the *input is adversary-controlled*, so security is paramount.
+
+```
+┌─ INGRESS: submitted document (UNTRUSTED - attacker-controlled) ───────────────────────────┐
+└───────────────────────────────────┬────────────────────────────────────────────────────────┘
+                                     ▼  command: ProcessSubmission  (ch.10 - NOT a blocking call)
+┌─ EVENT-DRIVEN SAGA on durable execution (ch.10, 11) - survives crashes, idempotent steps ──┐
+│                                                                                              │
+│  ┌─ SANDBOXED ANALYSIS: per-submission disposable microVM (Firecracker, ch.13) ───────────┐ │
+│  │  deny-by-default egress (internal API only) · no secrets inside (vault@egress, ch.07)   │ │
+│  │   step: classify doc type           (Tier 1, ch.01 - single call, strict output ch.03)   │ │
+│  │   step: OCR + extract fields         (Tier 1 - JSON schema ch.03)                          │ │
+│  │   step: forgery/tamper CV models     (deterministic - fonts, metadata, pixel)             │ │
+│  └──────────────────────────────────────────────────────────────────────────────────────────┘ │
+│   step: cross-check vs KYC graph (ch.04) → GraphUpdated  (compensatable, ch.10)              │
+│   step: deterministic risk rules + model score (ch.14 - model AUGMENTS rules, FAIL CLOSED)   │
+│                                                                                              │
+│   ┌─ for the SUSPICIOUS subset only: bounded investigation AGENT (Tier 4, ch.05) ─────────┐  │
+│   │  read-only tools · budget+step caps · builds a CASE, takes no action · sandboxed (13)   │  │
+│   └──────────────────────────────────────────────────────────────────────────────────────┘  │
+└───────────────────────────────────┬────────────────────────────────────────────────────────┘
+                                     ▼
+┌─ DECISION ROUTING (ch.09) ─ confidence-gated by DETERMINISTIC-check agreement (NOT model self-conf)│
+│   all checks agree + low risk      → AUTO-CLEAR + audit (the 90% - autonomous, fail-closed)        │
+│   any disagreement / medium risk   → ESCALATE to analyst with the agent's case                      │
+│   high risk / file SAR / block      → APPROVAL GATE, always human + irreversible (ch.09)             │
+└───────────────────────────────────┬────────────────────────────────────────────────────────┘
+                                     ▼
+┌─ PLATFORM: event-sourced log = audit trail (ch.10) · OTel trace per submission (ch.13) ·          │
+│  eval gold set built from past fraud cases gates every model change (ch.15) · drift canary (ch.14) │
+│  · DLQ for poison documents · per-tenant budgets (ch.14) ─────────────────────────────────────────┘
+```
+
+**Why each consequential choice:**
+
+| Decision | Chapter | Reason |
+|---|---|---|
+| Command + saga, not blocking API | 10 | long-running, multi-step, must survive crashes |
+| Per-submission disposable microVM | 13 | input is attacker-controlled - contain RCE/exfil/injection |
+| No secrets in sandbox, egress-locked | 07,13 | a subverted agent can't exfiltrate or phone home |
+| Most steps Tier 1, agent only for suspicious | 01 | concentrate cost/agency where it earns; auto-clear the 90% |
+| Model augments deterministic rules | 14 | decision path -> deterministic floor, fail closed |
+| Confidence = deterministic-check agreement | 09 | model self-confidence is uncalibrated; don't gate on it |
+| Investigation agent is read-only, builds a case | 05,09 | read to reason, gate to act - never auto-irreversible |
+| Eval gold set from past fraud cases | 15 | the hard real cases; regression-proof the detector |
+
+**Senior DevOps tip:** this pipeline's defining property is **disposability under adversarial
+input** - every submission gets a fresh microVM that's destroyed after, so a malicious document can't
+contaminate the next submission or accumulate a foothold (ch. 13). Combined with deny-by-default
+egress and no in-sandbox secrets, even a document that fully subverts the analysis can, at worst,
+produce a *flagged case a human rejects* and an audit entry. That containment is what makes it safe to
+run attacker-controlled input through LLM-driven analysis at volume.
+
+---
+
+## The shared blueprint (what both have in common)
+
+Strip away the domains and the same skeleton remains - this is the *general* production LLM
+architecture:
+
+```
+   gateway (policy, routing, cache, ch.12)
+      ▼
+   input guardrails (ch.13,15)
+      ▼
+   durable event-driven orchestration (ch.10,11)   ← the deterministic spine
+      ├─ mostly deterministic / Tier-1 steps (ch.01,03)
+      └─ small BOUNDED agentic cores where truly needed (ch.05,06)   ← intelligence, concentrated
+      ▼
+   output guardrails + verification (ch.15)
+      ▼
+   human gate on the irreversible/regulated (ch.09)
+      ▼
+   event-sourced audit log (ch.10) · eval gate + drift canary (ch.14,15) · OTel tracing (ch.13)
+   on a serving substrate (kube-vLLM) + external models via the gateway
+```
+
+**Architect tip:** if a stakeholder's "AI architecture" doesn't have most of these layers - if
+it's "call the model and use the answer" - it's a demo, not a production system for a consequential
+domain. The gateway, the guardrails, the durable spine, the human gate, the audit log, and the eval
+gate are not gold-plating; they are the difference between a system you can *defend* (to users, to
+auditors, to your own on-call) and one that will eventually make a confident, unaudited, irreversible
+mistake. The patterns in this catalog are the answer to "what does it take to be trusted with a
+decision."
+
+---
+
+## Where to go from here
+
+This catalog covers the architecture layer. Natural next investments, in rough order for a maturing
+LLM platform:
+
+1. **Deepen evaluation** (ch. 15) - a rich, domain-specific gold set and continuous online eval is
+   the highest-ROI maturity investment; it's what lets you adopt models and ship changes fearlessly.
+2. **Harden the agentic cores** (ch. 05, 13) - as agents take on more, the sandboxing, verification,
+   and budget discipline are what keep "more capable" from meaning "more dangerous."
+3. **Unify the model gateway** (ch. 12) - front self-hosted *and* external models behind one seam so
+   model choice becomes a config/cost decision, not an architecture one.
+4. **Pair with the serving substrate** - this catalog's architecture runs on the infrastructure in
+   the companion **[kube-vLLM](/)** livret; the two together are the full stack, infra to application.
+
+**Architect tip:** the end state is that **building an LLM-backed feature stops being a research
+project and becomes assembling known patterns** - pick the tier (ch. 01), the retrieval paradigm
+(ch. 04), the gates (ch. 09, 15), the spine (ch. 10, 11), the containment (ch. 13). When your team
+reaches for *patterns* instead of reinventing the wiring each time, you've built an engineering
+discipline around LLMs instead of a pile of demos. That discipline - the distributed-systems
+architect's discipline, pointed at a new kind of component - is the whole point of this catalog.
+
+---
+
+*End of the catalog. Use the sidebar to revisit any pattern, or `Search the catalog...` to jump to a
+force, pattern, or term. The companion infrastructure series is **[kube-vLLM](/)**.*
