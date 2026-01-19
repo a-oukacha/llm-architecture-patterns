@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Open-The-Gates/llm-architecture-patterns/actions/workflows/ci.yml"><img src="https://github.com/Open-The-Gates/llm-architecture-patterns/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/a-oukacha/llm-architecture-patterns/actions/workflows/ci.yml"><img src="https://github.com/a-oukacha/llm-architecture-patterns/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
@@ -28,7 +28,7 @@ part is now a model instead of a network call. You already know how to build rel
 unreliable parts; this is that skill, pointed at a new kind of unreliable part.
 
 This is the **architecture layer** that sits on top of the serving infrastructure in the companion
-[vLLM on Kubernetes](https://github.com/Open-The-Gates/vllm-on-kubernetes) series. That one teaches
+[vLLM on Kubernetes](https://github.com/a-oukacha/vllm-on-kubernetes) series. That one teaches
 you to *run* models at scale; this one is what you *build* on them.
 
 ## The map
@@ -135,7 +135,7 @@ The catalog is a [Docsify](https://docsify.js.org) site - search, sidebar, and c
 the browser.
 
 ```bash
-git clone https://github.com/Open-The-Gates/llm-architecture-patterns.git
+git clone https://github.com/a-oukacha/llm-architecture-patterns.git
 cd llm-architecture-patterns
 make serve        # docsify on localhost:3005
 ```
